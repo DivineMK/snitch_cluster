@@ -911,7 +911,7 @@ module snitch_cc
       end
       assign spatz_vlsu_port_busy = 1'b0;
     end
-    assign spatz_busy = EnableSpatzAxi ? (spatz_vlsu_insn_busy || spatz_vlsu_port_busy) : 1'b0;
+    assign spatz_busy = spatz_vlsu_insn_busy || spatz_vlsu_port_busy;
   end else begin : gen_no_spatz
     assign cop_issue_ready[SpatzCopro] = '0;
     assign cop_issue_resp[SpatzCopro] = '0;
