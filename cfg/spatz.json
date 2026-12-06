@@ -119,7 +119,9 @@
             mempool: false,
             buf_fpu: 1,
             rvf: true,
-            rvd: true
+            rvd: true,
+            isa: "rv32imafd",
+            divsqrt_is_shared: 1
         }
     },
     dma_core_template: {

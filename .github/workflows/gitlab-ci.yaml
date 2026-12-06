@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-22.04
     # Skip on forks due to missing secrets.
     if: >
-      github.repository == 'pulp-platform/snitch_cluster'
+      github.repository == 'DivineMK/snitch_cluster'
     steps:
       - name: Check Gitlab CI
         uses: pulp-platform/pulp-actions/gitlab-ci@v2.5.1

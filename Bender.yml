@@ -54,7 +54,7 @@ dependencies:
   riscv-dbg: 0.8.1
   spatz_vpu:
     git: https://github.com/DivineMK/spatz_vpu.git
-    rev: jay/fpnew-mxcore
+    rev: khanh/spatz-dma
 
 workspace:
   package_links:
@@ -112,6 +112,7 @@ sources:
       - hw/tcdm_interface/src/lsu_to_tcdm.sv
       - hw/tcdm_interface/src/tcdm_mux.sv
       - hw/tcdm_interface/src/tcdm_narrow_join.sv
+      - hw/tcdm_interface/src/tcdm_burst_splitter.sv
       - hw/tcdm_interface/src/tcdm_to_axi.sv
   - target: test
     files:

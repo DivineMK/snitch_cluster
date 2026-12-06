@@ -142,10 +142,10 @@ packages:
     dependencies:
     - tech_cells_generic
   spatz_vpu:
-    revision: null
+    revision: c1af76cb9b4e17c133922acfcdcfc195bc4330ad
     version: null
     source:
-      Path: working_dir/spatz_vpu
+      Git: https://github.com/DivineMK/spatz_vpu.git
     dependencies:
     - common_cells
     - core_ips
