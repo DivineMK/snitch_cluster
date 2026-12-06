@@ -119,7 +119,9 @@
             mempool: false,
             buf_fpu: 1,
             rvf: true,
-            rvd: true
+            rvd: true,
+            isa: "rv32imafd",
+            divsqrt_is_shared: 1
         }
     },
     dma_core_template: {
@@ -141,6 +143,7 @@
         num_dtlb_entries: 1,
         num_itlb_entries: 1,
         spatz_axi_enable: true,
+        spatz_dual_vlsu: true,
         spatz: {
             num_outstanding_loads: 4,
             n_ipu: 1,
@@ -152,7 +155,9 @@
             mempool: false,
             buf_fpu: 1,
             rvf: true,
-            rvd: true
+            rvd: true,
+            isa: "rv32imafd",
+            divsqrt_is_shared: 1
         }
     }
 }

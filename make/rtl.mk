@@ -50,8 +50,8 @@ $(eval $(call sn_cluster_gen_rule,$(SN_SPATZ_CFG),$(SN_SPATZ_CFG_TPL)))
 #   apply_cfg.py renders spatz_pkg.sv.tpl into the generated file.
 $(SN_SPATZ_PKG): $(SN_SPATZ_CFG) $(SN_SPATZ_PKG_TPL) | $(SN_GEN_DIR) $(SN_SPATZ_HW_DIR)
 	@echo "[SPATZ] Generating $@"
-	cd $(SN_SPATZ_HW_DIR) && python import_cfg.py $(abspath $(SN_SPATZ_CFG))
-	cd $(SN_SPATZ_HW_DIR) && python apply_cfg.py $(basename $(notdir $(SN_SPATZ_CFG)))
+	cd $(SN_SPATZ_HW_DIR) && python ../util/import_cfg.py $(abspath $(SN_SPATZ_CFG))
+	cd $(SN_SPATZ_HW_DIR) && python ../util/apply_cfg.py $(basename $(notdir $(SN_SPATZ_CFG)))
 	cp $(SN_SPATZ_HW_DIR)/src/generated/spatz_pkg.sv $@
 
 # peakRDL rules
