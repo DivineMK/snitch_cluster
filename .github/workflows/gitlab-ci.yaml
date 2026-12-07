@@ -25,7 +25,7 @@ jobs:
         uses: pulp-platform/pulp-actions/gitlab-ci@v2.5.1
         with:
           domain: iis-git.ee.ethz.ch
-          repo: github-mirror/snitch_cluster
+          repo: khanlo/snitch_cluster_mirror
           token: ${{ secrets.GITLAB_TOKEN }}
           poll-period: 20
           poll-count: 1000

@@ -1406,6 +1406,7 @@ package snitch_cluster_wrapper_pkg;
   localparam int unsigned SsrMuxRspDepth           [NrCores] = '{4, 4, 4, 4, 4, 4, 4, 4, 4};
   localparam bit          SpatzDoubleBw            [NrCores] = '{0, 0, 0, 0, 0, 0, 0, 0, 0};
   localparam int unsigned NumSpatzOutstandingLoads [NrCores] = '{1, 1, 1, 1, 1, 1, 1, 1, 1};
+  localparam bit          SpatzAxiEn               [NrCores] = '{0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 endpackage
 // verilog_lint: waive-stop package-filename
