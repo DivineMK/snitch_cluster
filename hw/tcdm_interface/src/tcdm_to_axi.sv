@@ -88,9 +88,9 @@ module tcdm_to_axi
   logic write_aw_fifo_valid, write_aw_fifo_ready;
   logic write_aw_capture;
 
-  logic write_w_in_valid, write_w_in_ready, write_w_in_accept;
-  logic write_w_out_valid;
-  write_w_t write_w_out;
+  logic write_w_valid_d, write_w_ready_d, write_w_in_accept;
+  logic write_w_valid_q;
+  write_w_t write_w_d, write_w_q;
   logic write_w_valid, write_w_last, write_w_beat_accept;
   logic [LenAxiWidth-1:0] write_beats_left;
 
@@ -216,19 +216,24 @@ module tcdm_to_axi
   assign write_aw_valid   = write_aw_fifo_valid;
 
   // The first W beat only needs the AW to have been captured
-  assign write_w_in_valid = write_tcdm_req &&
+  assign write_w_valid_d = write_tcdm_req &&
                             (write_burst_active ||
                              (write_first_w && !read_ar_outstanding &&
                               (write_aw_captured_q || write_aw_capture)));
   assign write_last_beat  = write_burst_active ?
                             (write_beats_left == LenAxiWidth'(1)) :
                             (len_axi == '0);
-  assign write_w_in_accept   = write_w_in_valid && write_w_in_ready;
-  assign write_w_valid       = write_w_out_valid;
-  assign write_w_last        = write_w_out.last;
+  assign write_w_in_accept   = write_w_valid_d && write_w_ready_d;
+  assign write_w_valid       = write_w_valid_q;
+  assign write_w_last        = write_w_q.last;
   assign write_w_beat_accept = write_w_valid && axi_rsp_i.w_ready;
 
   // Decouple W channel from AW
+  always_comb begin: proc_write_w
+    write_w_d.data = tcdm_req_i.q.data;
+    write_w_d.strb = tcdm_req_i.q.strb;
+    write_w_d.last = write_last_beat;
+  end
   cc_stream_fifo_optimal_wrap #(
       .Depth(2),
       .data_t(write_w_t)
@@ -238,18 +243,16 @@ module tcdm_to_axi
       .clr_i  (1'b0),
       .flush_i(1'b0),
       .usage_o(/* unused */),
-      .data_i ('{data: tcdm_req_i.q.data,
-                 strb: tcdm_req_i.q.strb,
-                 last: write_last_beat}),
-      .valid_i(write_w_in_valid),
-      .ready_o(write_w_in_ready),
-      .data_o (write_w_out),
-      .valid_o(write_w_out_valid),
+      .data_i (write_w_d),
+      .valid_i(write_w_valid_d),
+      .ready_o(write_w_ready_d),
+      .data_o (write_w_q),
+      .valid_o(write_w_valid_q),
       .ready_i(axi_rsp_i.w_ready)
   );
 
   logic write_data_busy;
-  assign write_data_busy     = write_w_in_valid || write_burst_active || write_w_out_valid;
+  assign write_data_busy     = write_w_valid_d || write_burst_active || write_w_valid_q;
   assign write_busy          = write_data_busy || write_not_empty;
   assign write_busy_o        = write_busy;
   assign write_w_busy_o      = write_data_busy;
@@ -326,8 +329,8 @@ module tcdm_to_axi
       axi_req_o.aw.burst = axi_pkg::BURST_INCR;
       axi_req_o.aw_valid = write_aw_valid;
       axi_req_o.w = '0;
-      axi_req_o.w.data = write_w_out.data;
-      axi_req_o.w.strb = write_w_out.strb;
+      axi_req_o.w.data = write_w_q.data;
+      axi_req_o.w.strb = write_w_q.strb;
       axi_req_o.w.last = write_w_last;
       axi_req_o.w_valid = write_w_valid;
     end
