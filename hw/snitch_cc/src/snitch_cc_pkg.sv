@@ -26,20 +26,23 @@ package snitch_cc_pkg;
 
   function automatic int unsigned num_spatz_mem_ports(
     int unsigned spatz_num_fu,
-    bit spatz_double_bw
+    bit spatz_double_bw,
+    bit spatz_dual_vlsu = 1'b0
   );
-    return spatz_double_bw ? spatz_num_fu * 2 : spatz_num_fu;
+    return (spatz_double_bw || spatz_dual_vlsu) ? spatz_num_fu * 2 : spatz_num_fu;
   endfunction
 
   function automatic int unsigned get_tcdm_ports(
     snitch_pkg::isa_cfg_t isa,
     int unsigned num_ssrs,
     int unsigned spatz_num_fu,
-    bit spatz_double_bw
+    bit spatz_double_bw,
+    bit spatz_dual_vlsu = 1'b0
   );
     int unsigned ssr_ports, spatz_ports;
     ssr_ports = num_ssrs;
-    spatz_ports = isa.RVV ? num_spatz_mem_ports(spatz_num_fu, spatz_double_bw) : 0;
+    spatz_ports = isa.RVV ?
+        num_spatz_mem_ports(spatz_num_fu, spatz_double_bw, spatz_dual_vlsu) : 0;
     // SSR 0 shares port with LSU, take the maximum between one port
     // and the number of SSR ports.
     return cc_pkg::max(ssr_ports, 1) + spatz_ports;

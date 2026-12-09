@@ -674,6 +674,11 @@
                                             "description": "Whether this core's Spatz VLSU may access off-cluster memory through the DMA AXI port (Spatz vector-to-AXI joiner).",
                                             "default": false
                                         },
+                                        "spatz_dual_vlsu": {
+                                            "type": "boolean",
+                                            "description": "Whether this core's Spatz uses dual independent VLSUs with a shared AXI backend.",
+                                            "default": false
+                                        },
                                         "num_int_outstanding_loads": {
                                             "type": "number",
                                             "description": "Number of outstanding integer loads. Determines the buffer size in the core's load/store unit.",

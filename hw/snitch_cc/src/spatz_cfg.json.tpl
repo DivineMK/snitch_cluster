@@ -11,8 +11,13 @@
             return dataclasses.asdict(obj)
         return vars(obj)
 %>\
+<%
+    cores = cfg['cluster']['cores']
+    rvv_cores = [c for c in cores if c['isa_parsed'].v] or [cores[0]]
+    spatz_cores = [{**c['spatz'], 'dual_vlsu': c['spatz_dual_vlsu']} for c in rvv_cores]
+%>\
 ${json.dumps(
-    {'spatz': cfg['cluster']['hives'][0]['cores'][0]['spatz']},
+    {'spatz_cores': spatz_cores},
     indent=4,
     default=_default
 )}

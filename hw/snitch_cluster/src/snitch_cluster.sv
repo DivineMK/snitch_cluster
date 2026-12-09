@@ -131,6 +131,8 @@ module snitch_cluster
   /// Per-core enable of the Spatz vector-to-AXI joiner. Only cores with
   /// exactly 1 exclusive DMA AXI channel may enable this
   parameter bit SpatzAxiEn [NrCores] = '{default: 0},
+  /// Per-core enable of dual independent VLSUs for Spatz.
+  parameter bit SpatzDualVlsu [NrCores] = '{default: 0},
   /// Per-core register indices for each SSR.
   parameter logic [cc_pkg::iomsb(NumSsrsMax):0][4:0]  SsrRegs [NrCores] = '{default: 0},
   /// Per-core amount of sequencer instructions for IPU and FPU if enabled.
@@ -344,7 +346,7 @@ module snitch_cluster
     automatic int n = 0;
     for (int i = 0; i < core_idx; i++) begin
       n += snitch_cc_pkg::get_tcdm_ports(
-        IsaCfg[i], NumSsrs[i], spatz_pkg::N_FU, SpatzDoubleBw[i]
+        IsaCfg[i], NumSsrs[i], spatz_pkg::N_FU, SpatzDoubleBw[i], SpatzDualVlsu[i]
       );
     end
     return n;
@@ -1088,7 +1090,7 @@ module snitch_cluster
 
   for (genvar i = 0; i < NrCores; i++) begin : gen_core
     localparam int unsigned TcdmPorts = snitch_cc_pkg::get_tcdm_ports(
-      IsaCfg[i], NumSsrs[i], spatz_pkg::N_FU, SpatzDoubleBw[i]
+      IsaCfg[i], NumSsrs[i], spatz_pkg::N_FU, SpatzDoubleBw[i], SpatzDualVlsu[i]
     );
     localparam int unsigned TcdmPortsOffs = get_tcdm_port_offs(i);
 
@@ -1175,6 +1177,7 @@ module snitch_cluster
       .NumSpatzOutstandingLoads (NumSpatzOutstandingLoads[i]),
       .SpatzDoubleBw (SpatzDoubleBw[i]),
       .EnableSpatzAxi (SpatzAxiEn[i]),
+      .SpatzDualVlsu (SpatzDualVlsu[i]),
       .RegisterOffloadReq (RegisterOffloadReq),
       .RegisterOffloadRsp (RegisterOffloadRsp),
       .RegisterCoreReq (RegisterCoreReq),
