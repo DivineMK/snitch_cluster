@@ -663,6 +663,24 @@ module snitch
   assign rs2 = inst_rsp_i.data[20 + RegWidth - 1:20];
   assign rs3 = inst_rsp_i.data[27 + RegWidth - 1:27];
 
+  // CSRs implemented inside Snitch. A CSR instruction to any other address is
+  // forwarded to the CV-X-IF coprocessors (if enabled). Keep this list in sync
+  // with the CSR read switch below; both consume the same set of addresses.
+  function automatic logic is_snitch_csr(input logic [11:0] addr);
+    unique case (addr)
+      CSR_MISA, CSR_MHARTID, CSR_DCSR, CSR_DPC, CSR_DSCRATCH0,
+      CSR_MCYCLE, CSR_MINSTRET, CSR_MCYCLEH, CSR_MINSTRETH,
+      CSR_MSTATUS, CSR_MEPC, CSR_MIP, CSR_MIE, CSR_MCAUSE, CSR_MTVAL,
+      CSR_MTVEC, CSR_MSCRATCH, CSR_MEDELEG,
+      CSR_SSTATUS, CSR_SIE, CSR_SIP, CSR_SSCRATCH, CSR_SEPC, CSR_SCAUSE,
+      CSR_STVAL, CSR_STVEC, CSR_SATP,
+      CSR_FFLAGS, CSR_FRM, CSR_FMODE, CSR_FCSR,
+      CSR_BARRIER, CSR_USER_HIGH, CSR_USER_LOW, CSR_COPIFT, CSR_DUMP,
+      CSR_SC, CSR_SSR: is_snitch_csr = 1'b1;
+      default: is_snitch_csr = 1'b0;
+    endcase
+  endfunction
+
   always_comb begin
     unsupported_inst = 1'b0;
     illegal_inst = 1'b0;
@@ -953,72 +971,88 @@ module snitch
       end
       // CSR Instructions
       CSRRW: begin // Atomic Read/Write CSR
-        opa_select = RegRs1;
-        opb_select = None;
-        rd_select = RdBypass;
-        rd_bypass = csr_rvalue;
-        csr_en = valid_instr;
+        if (EnableXif && !is_snitch_csr(inst_rsp_i.data[31:20])) begin
+          unsupported_inst = 1'b1;
+        end else begin
+          opa_select = RegRs1;
+          opb_select = None;
+          rd_select = RdBypass;
+          rd_bypass = csr_rvalue;
+          csr_en = valid_instr;
+        end
       end
       CSRRWI: begin
-        opa_select = CsrImmediate;
-        opb_select = None;
-        rd_select = RdBypass;
-        rd_bypass = csr_rvalue;
-        csr_en = valid_instr;
+        if (EnableXif && !is_snitch_csr(inst_rsp_i.data[31:20])) begin
+          unsupported_inst = 1'b1;
+        end else begin
+          opa_select = CsrImmediate;
+          opb_select = None;
+          rd_select = RdBypass;
+          rd_bypass = csr_rvalue;
+          csr_en = valid_instr;
+        end
       end
       CSRRS: begin  // Atomic Read and Set Bits in CSR
-        if (inst_rsp_i.data[31:20] != CSR_SC) begin
+        if (inst_rsp_i.data[31:20] == CSR_SC) begin
+          opa_select = RegRs1;
+          write_rd = 1'b0;
+          is_acc_inst = 1'b1;
+        end else if (EnableXif && !is_snitch_csr(inst_rsp_i.data[31:20])) begin
+          unsupported_inst = 1'b1;
+        end else begin
           alu_op = LOr;
           opa_select = RegRs1;
           opb_select = Csr;
           rd_select = RdBypass;
           rd_bypass = csr_rvalue;
           csr_en = valid_instr;
-        end else begin
-          opa_select = RegRs1;
-          write_rd = 1'b0;
-          is_acc_inst = 1'b1;
         end
       end
       CSRRSI: begin
         // offload CSR enable to FP SS
-        if (inst_rsp_i.data[31:20] != CSR_SSR) begin
+        if (inst_rsp_i.data[31:20] == CSR_SSR) begin
+          write_rd = 1'b0;
+          is_acc_inst = 1'b1;
+        end else if (EnableXif && !is_snitch_csr(inst_rsp_i.data[31:20])) begin
+          unsupported_inst = 1'b1;
+        end else begin
           alu_op = LOr;
           opa_select = CsrImmediate;
           opb_select = Csr;
           rd_select = RdBypass;
           rd_bypass = csr_rvalue;
           csr_en = valid_instr;
-        end else begin
-          write_rd = 1'b0;
-          is_acc_inst = 1'b1;
         end
       end
       CSRRC: begin // Atomic Read and Clear Bits in CSR
-        if (inst_rsp_i.data[31:20] != CSR_SC) begin
+        if (inst_rsp_i.data[31:20] == CSR_SC) begin
+          opa_select = RegRs1;
+          write_rd = 1'b0;
+          is_acc_inst = 1'b1;
+        end else if (EnableXif && !is_snitch_csr(inst_rsp_i.data[31:20])) begin
+          unsupported_inst = 1'b1;
+        end else begin
           alu_op = LNAnd;
           opa_select = RegRs1;
           opb_select = Csr;
           rd_select = RdBypass;
           rd_bypass = csr_rvalue;
           csr_en = valid_instr;
-        end else begin
-          opa_select = RegRs1;
-          write_rd = 1'b0;
-          is_acc_inst = 1'b1;
         end
       end
       CSRRCI: begin
-        if (inst_rsp_i.data[31:20] != CSR_SSR) begin
+        if (inst_rsp_i.data[31:20] == CSR_SSR) begin
+          write_rd = 1'b0;
+          is_acc_inst = 1'b1;
+        end else if (EnableXif && !is_snitch_csr(inst_rsp_i.data[31:20])) begin
+          unsupported_inst = 1'b1;
+        end else begin
           alu_op = LNAnd;
           opa_select = CsrImmediate;
           opb_select = Csr;
           rd_select = RdBypass;
           rd_bypass = csr_rvalue;
           csr_en = valid_instr;
-        end else begin
-          write_rd = 1'b0;
-          is_acc_inst = 1'b1;
         end
       end
       ECALL: ecall = 1'b1;
