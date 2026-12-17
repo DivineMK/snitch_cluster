@@ -3,7 +3,7 @@
   "flags": "-f sources.f --top snitch_cluster_wrapper",
   "index": [
     {
-      "dirs": ["hw", "target", ".bender/git/checkouts"]
+      "dirs": ["working_dir", "hw", "target", ".bender/git/checkouts"]
     }
   ]
 }

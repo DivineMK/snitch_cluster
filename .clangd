@@ -1,0 +1,9 @@
+# generate compile_commands.json with make -n sw | bear parse-sh -o compile_commands.json -C <absolute repo root>
+CompileFlags:
+  Compiler: /home/mk/tools/riscv-llvm/bin/riscv32-unknown-elf-clang
+  Add:
+    - --target=riscv32-unknown-elf
+    - -isystem
+    - /home/mk/tools/riscv-llvm/riscv32-unknown-elf/include
+  Remove:
+    - -Werror
