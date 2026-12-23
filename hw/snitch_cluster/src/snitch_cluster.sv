@@ -128,8 +128,8 @@ module snitch_cluster
   parameter int unsigned NumSpatzOutstandingLoads [NrCores] = '{default: 0},
   /// Per-core enable of double bandwidth for Spatz.
   parameter bit SpatzDoubleBw [NrCores] = '{default: 0},
-  /// Per-core enable of the Spatz vector-to-AXI joiner. Only cores with
-  /// exactly 1 exclusive DMA AXI channel may enable this
+  /// Per-core enable of the Spatz vector-to-AXI frontend. Enabled cores
+  /// share a single serialized spatz_axi_if on the DMA AXI port.
   parameter bit SpatzAxiEn [NrCores] = '{default: 0},
   /// Per-core enable of dual independent VLSUs for Spatz.
   parameter bit SpatzDualVlsu [NrCores] = '{default: 0},
@@ -467,6 +467,23 @@ module snitch_cluster
     return cnt;
   endfunction
 
+  function automatic int unsigned spatz_axi_count();
+    automatic int unsigned cnt = 0;
+    for (int i = 0; i < NrCores; i++) begin
+      if (IsaCfg[i].RVV && SpatzAxiEn[i]) cnt++;
+    end
+    return cnt;
+  endfunction
+
+  function automatic int unsigned get_spatz_axi_idx(int unsigned core_idx);
+    automatic int unsigned idx = 0;
+    for (int i = 0; i < NrCores; i++) begin
+      if (i == core_idx) return idx;
+      if (IsaCfg[i].RVV && SpatzAxiEn[i]) idx++;
+    end
+    return idx;
+  endfunction
+
   // -------------
   // DCA Constants
   // -------------
@@ -569,6 +586,40 @@ module snitch_cluster
   `TCDM_TYPEDEF_ALL(soc_tcdm, NarrowDataWidth, PhysicalAddrWidth, NarrowUserWidth)
   `TCDM_TYPEDEF_ALL(tcdm, NarrowDataWidth, TCDMAddrWidth, TcdmUserWidth)
 
+  localparam int unsigned NumSpatzAxiCores = spatz_axi_count();
+  localparam int unsigned SpatzAxiPorts = WideDataWidth / NarrowDataWidth;
+  localparam int unsigned SpatzBytesWidth = $bits(spatz_pkg::vlen_t);
+  localparam int unsigned SpatzMaxBurstBeats =
+      (spatz_pkg::VLEN * 8) / (SpatzAxiPorts * NarrowDataWidth) + 1;
+  localparam int unsigned SpatzAxiMaxReadOutstanding  = 4;
+  localparam int unsigned SpatzAxiMaxWriteOutstanding = 4;
+
+  // Shared Spatz AXI frontend/backend stream types (full physical address).
+  `TCDM_TYPEDEF_REQRSP_CHAN_ALL(spatz_full, NarrowDataWidth, PhysicalAddrWidth, TcdmUserWidth)
+  `TCDM_TYPEDEF_ALL(spatz_wide, WideDataWidth, PhysicalAddrWidth, TcdmUserWidth)
+
+  typedef struct packed {
+    spatz_full_req_chan_t [SpatzAxiPorts-1:0] chan;
+    logic                 [SpatzAxiPorts-1:0] mask;
+    logic                 [SpatzBytesWidth-1:0] len_bytes;
+    logic                                     contiguous;
+    logic                                     last;
+  } spatz_axi_req_chan_t;
+
+  typedef struct packed {
+    spatz_axi_req_chan_t q;
+    logic                q_valid;
+  } spatz_axi_req_t;
+
+  typedef struct packed {
+    logic                                     req_accept;
+    logic                                     write_beat_accept;
+    logic                                     rsp_accept;
+    spatz_full_rsp_chan_t [SpatzAxiPorts-1:0] rsp_chan;
+    logic                 [SpatzAxiPorts-1:0] rsp_valid;
+    logic                                     busy;
+  } spatz_axi_rsp_t;
+
   // Define dca_lane_req_t and dca_lane_rsp_t
   `DCA_TYPEDEF_ALL(dca_lane, DcaLaneWidth)
 
@@ -665,6 +716,10 @@ module snitch_cluster
   axi_mst_dma_resp_t [NrWideMasters-1:0] wide_axi_mst_rsp;
   axi_slv_dma_req_t  [NrWideSlaves-1 :0] wide_axi_slv_req;
   axi_slv_dma_resp_t [NrWideSlaves-1 :0] wide_axi_slv_rsp;
+
+  // Shared Spatz AXI frontend/backend buses (sized to AXI-enabled Spatz cores)
+  spatz_axi_req_t [cc_pkg::iomsb(NumSpatzAxiCores):0] spatz_axi_req;
+  spatz_axi_rsp_t [cc_pkg::iomsb(NumSpatzAxiCores):0] spatz_axi_rsp;
 
   // 2. Memory Subsystem (Banks)
   mem_req_t [NrSuperBanks-1:0][BanksPerSuperBank-1:0] ic_req;
@@ -1096,6 +1151,8 @@ module snitch_cluster
 
     axi_mst_dma_req_t   [DMANumChannels-1:0] axi_dma_req;
     axi_mst_dma_resp_t  [DMANumChannels-1:0] axi_dma_res;
+    spatz_axi_req_t                          core_spatz_axi_req;
+    spatz_axi_rsp_t                          core_spatz_axi_rsp;
     snitch_pkg::interrupts_t                 irq;
     dma_events_t        [DMANumChannels-1:0] dma_core_events;
 
@@ -1175,6 +1232,11 @@ module snitch_cluster
       .SsrCfgs (SsrCfgs[i][cc_pkg::iomsb(NumSsrs[i]):0]),
       .SsrRegs (SsrRegs[i][cc_pkg::iomsb(NumSsrs[i]):0]),
       .NumSpatzOutstandingLoads (NumSpatzOutstandingLoads[i]),
+      .SpatzAxiMaxReadOutstanding (SpatzAxiMaxReadOutstanding),
+      .SpatzAxiMaxWriteOutstanding (SpatzAxiMaxWriteOutstanding),
+      .spatz_axi_req_chan_t (spatz_axi_req_chan_t),
+      .spatz_axi_req_t (spatz_axi_req_t),
+      .spatz_axi_rsp_t (spatz_axi_rsp_t),
       .SpatzDoubleBw (SpatzDoubleBw[i]),
       .EnableSpatzAxi (SpatzAxiEn[i]),
       .SpatzDualVlsu (SpatzDualVlsu[i]),
@@ -1225,6 +1287,8 @@ module snitch_cluster
       .axi_dma_res_i (axi_dma_res),
       .axi_dma_busy_o (),
       .axi_dma_events_o (dma_core_events),
+      .spatz_axi_req_o (core_spatz_axi_req),
+      .spatz_axi_rsp_i (core_spatz_axi_rsp),
       .core_events_o (core_events[i]),
       .tcdm_addr_base_i (tcdm_start_address),
       .barrier_o (barrier_in[i]),
@@ -1239,18 +1303,61 @@ module snitch_cluster
         tcdm_req[TcdmPortsOffs+j].q.user[0] = 1;
       end
     end
-    // A core's DMA AXI port is connected when it owns an iDMA (Xdma) or when
-    // its Spatz VLSU is AXI-enabled (SpatzAxiEn); the latter replaces the
-    // iDMA, which is disabled in that mode (see `IllegalSpatzAxiDmaCombo`).
-    // NOTE: each connected core must own an exclusive DMA AXI channel;
-    // sharing one channel between cores multi-drives the fabric port.
-    if (IsaCfg[i].Xdma || (IsaCfg[i].RVV && SpatzAxiEn[i])) begin : gen_dma_connection
+    // A core's DMA AXI port is connected when it has an iDMA with Xdma
+    // AXI-enabled Spatz cores share gen_spatz_axi_if below instead.
+    if (IsaCfg[i].Xdma) begin : gen_dma_connection
       for (genvar j = 0; j < DMANumChannels; j++) begin : gen_dma_connection
         assign wide_axi_mst_req[SDMAMst + j] = axi_dma_req[j];
         assign axi_dma_res[j] = wide_axi_mst_rsp[SDMAMst + j];
       end
       assign dma_events = dma_core_events;
+    end else begin : gen_no_dma_connection
+      assign axi_dma_res = '0;
     end
+    if (IsaCfg[i].RVV && SpatzAxiEn[i]) begin : gen_spatz_axi_connection
+      localparam int unsigned Slot = get_spatz_axi_idx(i);
+      assign spatz_axi_req[Slot] = core_spatz_axi_req;
+      assign core_spatz_axi_rsp  = spatz_axi_rsp[Slot];
+    end else begin : gen_no_spatz_axi_connection
+      assign core_spatz_axi_rsp = '0;
+    end
+  end
+
+  if (NumSpatzAxiCores > 0) begin : gen_spatz_axi_if
+    spatz_axi_if #(
+      .NumCores           (NumSpatzAxiCores),
+      .NrPorts            (SpatzAxiPorts),
+      .DataWidth          (NarrowDataWidth),
+      .AddrWidth          (PhysicalAddrWidth),
+      .WideDataWidth      (WideDataWidth),
+      .BytesWidth         (SpatzBytesWidth),
+      .MaxReadOutstanding (SpatzAxiMaxReadOutstanding),
+      .MaxWriteOutstanding(SpatzAxiMaxWriteOutstanding),
+      .MaxBurstBeats      (SpatzMaxBurstBeats),
+      .spatz_req_chan_t   (spatz_full_req_chan_t),
+      .spatz_rsp_chan_t   (spatz_full_rsp_chan_t),
+      .spatz_axi_req_t    (spatz_axi_req_t),
+      .spatz_axi_rsp_t    (spatz_axi_rsp_t),
+      .axi_req_t          (axi_mst_dma_req_t),
+      .axi_rsp_t          (axi_mst_dma_resp_t),
+      .axi_ar_chan_t      (axi_mst_dma_ar_chan_t),
+      .wide_req_t         (spatz_wide_req_t),
+      .wide_rsp_t         (spatz_wide_rsp_t)
+    ) i_spatz_axi_if (
+      .clk_i,
+      .rst_ni,
+      .req_i    (spatz_axi_req),
+      .rsp_o    (spatz_axi_rsp),
+      .axi_req_o(wide_axi_mst_req[SDMAMst]),
+      .axi_rsp_i(wide_axi_mst_rsp[SDMAMst])
+    );
+
+    assign dma_events = '0;
+  end else if (dma_count() == 0) begin : gen_no_dma_or_spatz_axi
+    for (genvar j = 0; j < DMANumChannels; j++) begin : gen_tie_dma_mst
+      assign wide_axi_mst_req[SDMAMst + j] = '0;
+    end
+    assign dma_events = '0;
   end
 
   for (genvar i = 0; i < NrHives; i++) begin : gen_hive
@@ -1794,6 +1901,8 @@ module snitch_cluster
     ~AliasRegionEnable || ((TCDMSizeNapotRounded - 1) & AliasRegionBase) == 0)
   // Make sure we only have one DMA in the system.
   `ASSERT_INIT(NumberDMA, dma_count() <= 1)
+  `ASSERT_INIT(NoMixedDmaAndSpatzAxi, (dma_count() == 0) || (NumSpatzAxiCores == 0))
+  `ASSERT_INIT(SpatzAxiSingleDmaChannel, (NumSpatzAxiCores == 0) || (DMANumChannels == 1))
   `ASSERT_INIT(UserCsrWidth, (CollectiveWidth + PhysicalAddrWidth) < 64,
     $sformatf("64-bit user CSR too small to accomodate %d-bit collective and %d-bit address",
               CollectiveWidth, PhysicalAddrWidth))

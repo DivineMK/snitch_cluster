@@ -79,6 +79,9 @@ module snitch_cc
   parameter int unsigned SpatzAxiMaxReadOutstanding = 4,
   /// Maximum AXI write bursts in flight
   parameter int unsigned SpatzAxiMaxWriteOutstanding = 4,
+  parameter type         spatz_axi_req_chan_t = logic,
+  parameter type         spatz_axi_req_t      = logic,
+  parameter type         spatz_axi_rsp_t      = logic,
   parameter bit          SpatzDoubleBw      = 0,
   parameter bit          SpatzDualVlsu      = 0,
   /// Add isochronous clock-domain crossings e.g., make it possible to operate
@@ -172,6 +175,9 @@ module snitch_cc
   input  axi_rsp_t    [DMANumChannels-1:0]  axi_dma_res_i,
   output logic        [DMANumChannels-1:0]  axi_dma_busy_o, // NOTE: unused
   output dma_events_t [DMANumChannels-1:0]  axi_dma_events_o,
+  // Shared Spatz AXI interface port (routed to cluster-level spatz_axi_if)
+  output spatz_axi_req_t                    spatz_axi_req_o,
+  input  spatz_axi_rsp_t                    spatz_axi_rsp_i,
   // Core event strobes
   output snitch_pkg::core_events_t          core_events_o,
   input  addr_t                             tcdm_addr_base_i,
@@ -330,8 +336,6 @@ module snitch_cc
 
   // Extend AddrWidth to match physical addr width for AXI path
   `TCDM_TYPEDEF_REQRSP_CHAN_ALL(spatz_full, DataWidth, AddrWidth, TcdmUserWidth)
-  // Wide coalesced beat between join and converter (64B data, full address)
-  `TCDM_TYPEDEF_ALL(spatz_wide, DMADataWidth, AddrWidth, TcdmUserWidth)
   spatz_full_req_chan_t [NumSpatzMemPorts-1:0] spatz_full_req_chan;
   logic                 [NumSpatzMemPorts-1:0] spatz_full_req_valid;
   logic                 [NumSpatzMemPorts-1:0] spatz_full_req_ready;
@@ -638,9 +642,7 @@ module snitch_cc
       .addr_map_i     ('0)
     );
   end else begin : gen_no_dma
-    if (!EnableSpatzAxi) begin : gen_no_dma_tie_req
-      assign axi_dma_req_o = '0;
-    end
+    assign axi_dma_req_o = '0;
     assign axi_dma_busy_o = '0;
     assign snitch_acc_rsp_demuxed[snitch_pkg::DMA_SS] = '0;
     assign axi_dma_events_o = '0;
@@ -867,35 +869,30 @@ module snitch_cc
     );
 
     if (EnableSpatzAxi) begin : gen_spatz_mem_if
-      // AXI joiner between the Spatz memory interface and DMA channel 0
-      axi_req_t spatz_join_req;
-      axi_rsp_t spatz_join_res;
+      `ASSERT_INIT(SpatzAxiPortsMatchWide,
+                   SpatzPortsPerVlsu == (DMADataWidth / DataWidth))
 
-      spatz_mem_if #(
-        .NumVlsu            (SpatzNumVlsu),
-        .NrPorts            (SpatzPortsPerVlsu),
-        .DataWidth          (DataWidth),
-        .AddrWidth          (AddrWidth),
-        .TcdmAddrWidth      (TcdmAddrWidth),
-        .WideDataWidth      (DMADataWidth),
-        .TcdmUserWidth      (TcdmUserWidth),
-        .MaxBurstBeats      (SpatzMaxBurstBeats),
-        .BytesWidth         (SpatzBytesWidth),
-        .MaxReadOutstanding (SpatzAxiMaxReadOutstanding),
-        .MaxWriteOutstanding(SpatzAxiMaxWriteOutstanding),
-        .TcdmMaxOutstanding (NumSpatzOutstandingLoads),
-        .TCDMAliasEnable    (TCDMAliasEnable),
-        .TCDMAliasStart     (TCDMAliasStart),
-        .spatz_req_chan_t   (spatz_full_req_chan_t),
-        .spatz_rsp_chan_t   (spatz_full_rsp_chan_t),
-        .tcdm_req_t         (tcdm_req_t),
-        .tcdm_rsp_t         (tcdm_rsp_t),
-        .axi_req_t          (axi_req_t),
-        .axi_rsp_t          (axi_rsp_t),
-        .axi_ar_chan_t      (axi_ar_chan_t),
-        .wide_req_t         (spatz_wide_req_t),
-        .wide_rsp_t         (spatz_wide_rsp_t)
-      ) i_spatz_mem_if (
+      spatz_mem_demux #(
+        .NumVlsu             (SpatzNumVlsu),
+        .NrPorts             (SpatzPortsPerVlsu),
+        .DataWidth           (DataWidth),
+        .AddrWidth           (AddrWidth),
+        .TcdmAddrWidth       (TcdmAddrWidth),
+        .TcdmUserWidth       (TcdmUserWidth),
+        .BytesWidth          (SpatzBytesWidth),
+        .MaxReadOutstanding  (SpatzAxiMaxReadOutstanding),
+        .MaxBurstBeats       (SpatzMaxBurstBeats),
+        .TcdmMaxOutstanding  (NumSpatzOutstandingLoads),
+        .TCDMAliasEnable     (TCDMAliasEnable),
+        .TCDMAliasStart      (TCDMAliasStart),
+        .spatz_req_chan_t    (spatz_full_req_chan_t),
+        .spatz_rsp_chan_t    (spatz_full_rsp_chan_t),
+        .tcdm_req_t          (tcdm_req_t),
+        .tcdm_rsp_t          (tcdm_rsp_t),
+        .spatz_axi_req_chan_t(spatz_axi_req_chan_t),
+        .spatz_axi_req_t     (spatz_axi_req_t),
+        .spatz_axi_rsp_t     (spatz_axi_rsp_t)
+      ) i_spatz_mem_demux (
         .clk_i,
         .rst_ni,
         .tcdm_addr_base_i,
@@ -912,13 +909,10 @@ module snitch_cc
         .spatz_rsp_valid_o     (spatz_full_rsp_valid),
         .tcdm_req_o            (spatz_tcdm_req),
         .tcdm_rsp_i            (spatz_tcdm_rsp),
-        .axi_req_o             (spatz_join_req),
-        .axi_rsp_i             (spatz_join_res),
+        .axi_req_o             (spatz_axi_req_o),
+        .axi_rsp_i             (spatz_axi_rsp_i),
         .vlsu_port_busy_o      (spatz_vlsu_port_busy)
       );
-
-      assign axi_dma_req_o[0] = spatz_join_req;
-      assign spatz_join_res   = axi_dma_res_i[0];
     end else begin : gen_spatz_tcdm_only
       // TCDM-only mapping: keep the lane fields, truncate the address.
       for (genvar p = 0; p < NumSpatzMemPorts; p++) begin : gen_port
@@ -935,6 +929,7 @@ module snitch_cc
       end
       assign spatz_vlsu_port_busy = 1'b0;
       assign spatz_axi_order_ready = 1'b1;
+      assign spatz_axi_req_o = '0;
     end
     assign spatz_busy = spatz_vlsu_insn_busy || spatz_vlsu_port_busy;
   end else begin : gen_no_spatz
@@ -952,6 +947,7 @@ module snitch_cc
     assign spatz_flsu_req = '0;
     assign spatz_fpu_status = '0;
     assign dca_demux_rsp[DcaSpatz] = '0;
+    assign spatz_axi_req_o = '0;
     assign spatz_busy = 1'b0;
   end
 
@@ -1233,6 +1229,7 @@ module snitch_cc
   `ASSERT_INIT(IllegalSpatzAxiDmaCombo, (!EnableSpatzAxi) || (!IsaCfg.Xdma))
   `ASSERT_INIT(SpatzAxiNeeds1DmaChannel, (!EnableSpatzAxi) || (DMANumChannels == 1))
   `ASSERT_INIT(SpatzAxiNeedsSpatzPorts, (!EnableSpatzAxi) || (NumSpatzMemPorts > 0))
+  `ASSERT_INIT(SpatzAxiNeedsRvv, (!EnableSpatzAxi) || IsaCfg.RVV)
   `ASSERT_INIT(IllegalSpatzDoubleBwDualVlsu, !(SpatzDoubleBw && SpatzDualVlsu))
   // Assertion for all Spatz request to all goes to 1 endpoint is at is_tcdm_addr function
 
