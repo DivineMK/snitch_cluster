@@ -43,7 +43,7 @@ packages:
     - tech_cells_generic
   common_cells:
     revision: 86231fd4ab9c48df902fb4fa469b7f024caa0b88
-    version: 2.0.0-beta.3
+    version: null
     source:
       Git: https://github.com/pulp-platform/common_cells.git
     dependencies:
@@ -142,7 +142,7 @@ packages:
     dependencies:
     - tech_cells_generic
   spatz_vpu:
-    revision: c1af76cb9b4e17c133922acfcdcfc195bc4330ad
+    revision: 3392eb19f0a561cae87648fe6a603ab87b2a82ca
     version: null
     source:
       Git: https://github.com/DivineMK/spatz_vpu.git
