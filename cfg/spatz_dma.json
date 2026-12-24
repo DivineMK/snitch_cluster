@@ -92,6 +92,7 @@
     // Templates.
     compute_core_template: {
         isa: "rv32imafdv",
+        Xdiv_sqrt: true,
         xssr: false,
         xfrep: false,
         xcopift: false,
