@@ -70,7 +70,8 @@ sn-clean-headers:
 
 include $(SN_ROOT)/sw/runtime/runtime.mk
 include $(SN_ROOT)/sw/tests/tests.mk
-include $(SN_ROOT)/sw/riscv-tests/riscv-tests.mk
+include $(SN_ROOT)/sw/riscv-tests/snitch_cluster/riscv-tests.mk
+include $(SN_ROOT)/sw/riscv-tests/rv64uv/rv64uv.mk
 
 SN_BUILD_APPS ?= ON
 

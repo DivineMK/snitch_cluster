@@ -1,0 +1,13 @@
+# Copyright 2026 ETH Zurich and University of Bologna.
+# Licensed under the Apache License, Version 2.0, see LICENSE for details.
+# SPDX-License-Identifier: Apache-2.0
+
+# Optional expected-trap suite. `vill` also appears in the normal manifest
+# until its policy is settled. `invalid` is deliberately absent there.
+# The suite-local upstream-derived handler exits with 0xBAD = 2989.
+
+runs:
+  - elf: ../sw/riscv-tests/rv64uv/build/invalid.elf
+    retcode: 2989
+  - elf: ../sw/riscv-tests/rv64uv/build/vill.elf
+    retcode: 2989
