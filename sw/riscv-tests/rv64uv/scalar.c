@@ -1,6 +1,7 @@
 #include "vector_macros.h"
 
 int main(void) {
+  RV64UV_CORE_GUARD();
 
   // ensure illegal vtype
   unsigned int vlmul = 4;
