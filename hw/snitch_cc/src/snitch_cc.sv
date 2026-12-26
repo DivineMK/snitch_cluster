@@ -83,6 +83,7 @@ module snitch_cc
   parameter type         spatz_axi_req_t      = logic,
   parameter type         spatz_axi_rsp_t      = logic,
   parameter bit          SpatzDoubleBw      = 0,
+  parameter bit          SpatzEnableFpu     = 1'b1,
   parameter bit          SpatzDualVlsu      = 0,
   /// Add isochronous clock-domain crossings e.g., make it possible to operate
   /// the core in a slower clock domain.
@@ -810,6 +811,7 @@ module snitch_cc
       .NrMemPorts         (NumSpatzMemPorts),
       .DualVlsu           (SpatzDualVlsu),
       .NumOutstandingLoads(NumSpatzOutstandingLoads),
+      .EnableFpu          (SpatzEnableFpu),
       .FPUImplementation  (FPUImplementation),
       .AddrWidth          (AddrWidth),
       .TcdmAddrWidth      (TcdmAddrWidth),

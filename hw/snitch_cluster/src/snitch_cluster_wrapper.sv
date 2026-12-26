@@ -238,6 +238,7 @@ module snitch_cluster_wrapper
     .SsrRegs                  (SsrRegs),
     .SsrCfgs                  (SsrCfgs),
     .SpatzDoubleBw            (SpatzDoubleBw),
+    .SpatzEnableFpu           (SpatzEnableFpu),
     .SpatzAxiEn               (SpatzAxiEn),
     .SpatzDualVlsu            (SpatzDualVlsu),
     .NumSpatzOutstandingLoads (NumSpatzOutstandingLoads),

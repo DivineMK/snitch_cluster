@@ -128,6 +128,8 @@ module snitch_cluster
   parameter int unsigned NumSpatzOutstandingLoads [NrCores] = '{default: 0},
   /// Per-core enable of double bandwidth for Spatz.
   parameter bit SpatzDoubleBw [NrCores] = '{default: 0},
+  /// Per-core enable of the Spatz floating-point units and their instruction paths.
+  parameter bit SpatzEnableFpu [NrCores] = '{default: 1'b1},
   /// Per-core enable of the Spatz vector-to-AXI frontend. Enabled cores
   /// share a single serialized spatz_axi_if on the DMA AXI port.
   parameter bit SpatzAxiEn [NrCores] = '{default: 0},
@@ -1238,6 +1240,7 @@ module snitch_cluster
       .spatz_axi_req_t (spatz_axi_req_t),
       .spatz_axi_rsp_t (spatz_axi_rsp_t),
       .SpatzDoubleBw (SpatzDoubleBw[i]),
+      .SpatzEnableFpu (SpatzEnableFpu[i]),
       .EnableSpatzAxi (SpatzAxiEn[i]),
       .SpatzDualVlsu (SpatzDualVlsu[i]),
       .RegisterOffloadReq (RegisterOffloadReq),
