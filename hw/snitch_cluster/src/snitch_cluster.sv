@@ -614,11 +614,9 @@ module snitch_cluster
   } spatz_axi_req_t;
 
   typedef struct packed {
-    logic                                     req_accept;
-    logic                                     write_beat_accept;
-    logic                                     rsp_accept;
-    spatz_full_rsp_chan_t [SpatzAxiPorts-1:0] rsp_chan;
-    logic                 [SpatzAxiPorts-1:0] rsp_valid;
+    logic                                     q_ready;
+    spatz_full_rsp_chan_t [SpatzAxiPorts-1:0] p;
+    logic                 [SpatzAxiPorts-1:0] p_valid;
     logic                                     busy;
   } spatz_axi_rsp_t;
 

@@ -3,10 +3,10 @@
 // SPDX-License-Identifier: SHL-0.51
 
 // Narrow join + fork: coalesces `NrPorts` narrow (8B) contiguous TCDM requests
-// into one wide (64B) single-beat TCDM request and fans the wide response back
-// out to the joined lanes. use as input for `tcdm_to_axi`
+// into one wide (64B) single-beat TCDM request and fans wide read responses
+// back out to the joined lanes. Writes carry no response on `narrow_rsp_o`;
+// callers ack writes at request accept.
 
-`include "common_cells/registers.svh"
 `include "common_cells/assertions.svh"
 
 module tcdm_narrow_join
@@ -26,19 +26,13 @@ module tcdm_narrow_join
 ) (
     input  logic                      clk_i,
     input  logic                      rst_ni,
-    // Narrow side: joined lanes (AXI-bound groups only, see above).
+    // Narrow side: contiguous active lanes forming one coalesced group.
     input  narrow_req_t [NrPorts-1:0] narrow_req_i,
     output narrow_rsp_t [NrPorts-1:0] narrow_rsp_o,
     // Wide side: single coalesced TCDM request per group.
     output wide_req_t                 wide_req_o,
     input  wide_rsp_t                 wide_rsp_i,
-
-    input  logic write_busy_i,      // write beats are acked at accept
-    output logic rsp_mask_valid_o,
-    output logic request_accept_o,
-
-    output logic write_beat_accept_o,  // separate write req from read req
-    output logic response_accept_o
+    output logic                      rsp_mask_valid_o
 );
 
   localparam int unsigned NarrowStrbWidth = NarrowDataWidth / 8;
@@ -70,18 +64,6 @@ module tcdm_narrow_join
   );
   assign base_addr = narrow_req_i[anchor].q.addr - TcdmAddrWidth'(anchor * LaneBytes);
 
-  logic [NrPorts-1:0] join_inp_ready;
-  logic join_oup_valid, join_oup_ready;
-  cc_stream_join_dynamic #(
-      .NumInp(NrPorts)
-  ) i_join (
-      .inp_valid_i(lane_sel),
-      .inp_ready_o(join_inp_ready),
-      .sel_i      (lane_sel),
-      .oup_valid_o(join_oup_valid),
-      .oup_ready_i(join_oup_ready)
-  );
-
   always_comb begin
     join_wdata = '0;
     join_strb  = '0;
@@ -109,14 +91,20 @@ module tcdm_narrow_join
   logic rsp_mask_valid, rsp_mask_ready;
   assign rsp_mask_d = lane_sel;
 
-  logic write_beat;
-  assign write_beat = join_write && write_busy_i;
-  assign request_accept_o = join_oup_valid && wide_rsp_i.q_ready && (rsp_mask_ready || write_beat);
-  assign write_beat_accept_o = request_accept_o && write_beat;
-  assign response_accept_o = wide_rsp_i.p_valid && rsp_mask_valid && !write_beat;
-  assign rsp_mask_valid_o = rsp_mask_valid;
-  assign wide_req_o.q_valid = join_oup_valid && rsp_mask_ready;
-  assign join_oup_ready = wide_rsp_i.q_ready && rsp_mask_ready;
+  // Reads push a lane mask into i_rsp_mask_fifo; writes bypass it and carry no
+  // response here.
+  logic join_valid;
+  logic join_ready;
+  logic join_accept;
+  logic rsp_pop;
+
+  assign join_valid  = !anchor_empty;
+  assign join_ready  = wide_rsp_i.q_ready && (join_write || rsp_mask_ready);
+  assign join_accept = join_valid && join_ready;
+  assign rsp_pop     = wide_rsp_i.p_valid && rsp_mask_valid;
+
+  assign wide_req_o.q_valid = join_valid && (join_write || rsp_mask_ready);
+  assign rsp_mask_valid_o   = rsp_mask_valid;
 
   cc_stream_fifo_optimal_wrap #(
       .Depth    (RspMaskDepth),
@@ -129,18 +117,17 @@ module tcdm_narrow_join
       .flush_i(1'b0),
       .usage_o(  /* unused */),
       .data_i (rsp_mask_d),
-      .valid_i(request_accept_o && !write_beat),
+      .valid_i(join_accept && !join_write),
       .ready_o(rsp_mask_ready),
       .data_o (rsp_mask_q),
       .valid_o(rsp_mask_valid),
-      .ready_i(response_accept_o)
+      .ready_i(rsp_pop)
   );
 
   for (genvar i = 0; i < NrPorts; i++) begin : gen_narrow_rsp
-    assign narrow_rsp_o[i].q_ready = join_inp_ready[i];
-    assign narrow_rsp_o[i].p_valid = (write_beat && request_accept_o && lane_sel[i]) ||
-                               (wide_rsp_i.p_valid && rsp_mask_valid && rsp_mask_q[i]);
-    assign narrow_rsp_o[i].p.data = wide_rsp_i.p.data[i*NarrowDataWidth+:NarrowDataWidth];
+    assign narrow_rsp_o[i].q_ready = join_ready && lane_sel[i];
+    assign narrow_rsp_o[i].p_valid = rsp_pop && rsp_mask_q[i];
+    assign narrow_rsp_o[i].p.data  = wide_rsp_i.p.data[i*NarrowDataWidth+:NarrowDataWidth];
   end
 
   `ASSERT_INIT(MatchingDataWidth, (WideDataWidth == NrPorts * NarrowDataWidth))
