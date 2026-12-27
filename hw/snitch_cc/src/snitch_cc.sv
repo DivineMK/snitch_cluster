@@ -75,6 +75,8 @@ module snitch_cc
   parameter logic [cc_pkg::iomsb(NumSsrs):0][4:0] SsrRegs = '0,
   /// Spatz parameters
   parameter int unsigned NumSpatzOutstandingLoads = 4,
+  parameter int unsigned SpatzAxiOutstandingLoads = 16,
+  parameter int unsigned TcdmRespLatency          = 1,
   /// Maximum AXI transactions in flight on Spatz's wide memory path
   parameter int unsigned SpatzAxiMaxReadOutstanding = 4,
   /// Maximum AXI write bursts in flight
@@ -342,6 +344,7 @@ module snitch_cc
   logic                 [NumSpatzMemPorts-1:0] spatz_full_req_ready;
   spatz_full_rsp_chan_t [NumSpatzMemPorts-1:0] spatz_full_rsp_chan;
   logic                 [NumSpatzMemPorts-1:0] spatz_full_rsp_valid;
+  logic                 [NumSpatzMemPorts-1:0] spatz_full_rsp_ready;
 
   // signals to support memory fence between Snitch and Spatz
   // signal when there remains accepted but not yet retired vector mem ops
@@ -798,6 +801,8 @@ module snitch_cc
   if (IsaCfg.RVV) begin : gen_spatz
     localparam int unsigned SpatzMaxBurstBeats =
         (spatz_pkg::VLEN * 8) / (SpatzPortsPerVlsu * DataWidth) + 1;
+    localparam int unsigned SpatzVlsuOutstandingLoads =
+        EnableSpatzAxi ? SpatzAxiOutstandingLoads : NumSpatzOutstandingLoads;
     localparam int unsigned SpatzBytesWidth = $bits(spatz_pkg::vlen_t);
     localparam int unsigned SpatzVlsuIdWidth = cc_pkg::idx_width(SpatzNumVlsu);
     logic [SpatzNumVlsu-1:0][SpatzBytesWidth-1:0] spatz_full_len_bytes;
@@ -810,7 +815,10 @@ module snitch_cc
     spatz #(
       .NrMemPorts         (NumSpatzMemPorts),
       .DualVlsu           (SpatzDualVlsu),
-      .NumOutstandingLoads(NumSpatzOutstandingLoads),
+      .NumOutstandingLoads    (NumSpatzOutstandingLoads ),
+      .VlsuNumOutstandingLoads(SpatzVlsuOutstandingLoads),
+      .VlsuDataBufDepth       (NumSpatzOutstandingLoads ),
+      .TcdmRespLatency        (TcdmRespLatency          ),
       .EnableFpu          (SpatzEnableFpu),
       .FPUImplementation  (FPUImplementation),
       .AddrWidth          (AddrWidth),
@@ -858,6 +866,7 @@ module snitch_cc
       .axi_order_ready_i       (spatz_axi_order_ready),
       .spatz_mem_rsp_i         (spatz_full_rsp_chan),
       .spatz_mem_rsp_valid_i   (spatz_full_rsp_valid),
+      .spatz_mem_rsp_ready_o   (spatz_full_rsp_ready),
       .spatz_mem_finished_o    (/* TODO: wire to fence instruction */),
       .spatz_mem_str_finished_o(),
       .vlsu_insn_busy_o        (spatz_vlsu_insn_busy),
@@ -909,6 +918,7 @@ module snitch_cc
         .axi_order_ready_o     (spatz_axi_order_ready),
         .spatz_rsp_chan_o      (spatz_full_rsp_chan),
         .spatz_rsp_valid_o     (spatz_full_rsp_valid),
+        .spatz_rsp_ready_i     (spatz_full_rsp_ready),
         .tcdm_req_o            (spatz_tcdm_req),
         .tcdm_rsp_i            (spatz_tcdm_rsp),
         .axi_req_o             (spatz_axi_req_o),
@@ -946,6 +956,7 @@ module snitch_cc
     assign spatz_full_req_ready = '0;
     assign spatz_full_rsp_chan = '0;
     assign spatz_full_rsp_valid = '0;
+    assign spatz_full_rsp_ready = '0;
     assign spatz_flsu_req = '0;
     assign spatz_fpu_status = '0;
     assign dca_demux_rsp[DcaSpatz] = '0;

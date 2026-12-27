@@ -609,8 +609,9 @@ module snitch_cluster
   } spatz_axi_req_chan_t;
 
   typedef struct packed {
-    spatz_axi_req_chan_t q;
-    logic                q_valid;
+    spatz_axi_req_chan_t      q;
+    logic                     q_valid;
+    logic [SpatzAxiPorts-1:0] p_ready;
   } spatz_axi_req_t;
 
   typedef struct packed {
@@ -1232,6 +1233,7 @@ module snitch_cluster
       .SsrCfgs (SsrCfgs[i][cc_pkg::iomsb(NumSsrs[i]):0]),
       .SsrRegs (SsrRegs[i][cc_pkg::iomsb(NumSsrs[i]):0]),
       .NumSpatzOutstandingLoads (NumSpatzOutstandingLoads[i]),
+      .TcdmRespLatency (MemoryMacroLatency),
       .SpatzAxiMaxReadOutstanding (SpatzAxiMaxReadOutstanding),
       .SpatzAxiMaxWriteOutstanding (SpatzAxiMaxWriteOutstanding),
       .spatz_axi_req_chan_t (spatz_axi_req_chan_t),

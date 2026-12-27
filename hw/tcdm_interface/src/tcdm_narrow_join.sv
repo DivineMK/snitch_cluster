@@ -29,9 +29,11 @@ module tcdm_narrow_join
     // Narrow side: contiguous active lanes forming one coalesced group.
     input  narrow_req_t [NrPorts-1:0] narrow_req_i,
     output narrow_rsp_t [NrPorts-1:0] narrow_rsp_o,
+    input  logic        [NrPorts-1:0] narrow_rsp_ready_i,
     // Wide side: single coalesced TCDM request per group.
     output wide_req_t                 wide_req_o,
     input  wide_rsp_t                 wide_rsp_i,
+    output logic                      wide_rsp_ready_o,
     output logic                      rsp_mask_valid_o
 );
 
@@ -96,14 +98,17 @@ module tcdm_narrow_join
   logic join_valid;
   logic join_ready;
   logic join_accept;
+  logic rsp_ready;
   logic rsp_pop;
 
   assign join_valid  = !anchor_empty;
   assign join_ready  = wide_rsp_i.q_ready && (join_write || rsp_mask_ready);
   assign join_accept = join_valid && join_ready;
-  assign rsp_pop     = wide_rsp_i.p_valid && rsp_mask_valid;
+  assign rsp_ready   = rsp_mask_valid && (&(narrow_rsp_ready_i | ~rsp_mask_q));
+  assign rsp_pop     = wide_rsp_i.p_valid && rsp_ready;
 
   assign wide_req_o.q_valid = join_valid && (join_write || rsp_mask_ready);
+  assign wide_rsp_ready_o   = rsp_ready;
   assign rsp_mask_valid_o   = rsp_mask_valid;
 
   cc_stream_fifo_optimal_wrap #(
