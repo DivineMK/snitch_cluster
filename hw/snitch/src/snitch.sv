@@ -3056,15 +3056,37 @@ module snitch
     if (unsupported_inst) begin
       if (EnableXif) begin
         write_rd = x_issue_ready_i & x_issue_valid_o & x_issue_resp_i.writeback;
-        // For XIF non-writeback instructions (e.g. FP ops whose destination lives
-        // in the coprocessor's own register file), rd in the encoding does NOT map
-        // to Snitch's integer register file.  Setting uses_rd=1 (the default) would
-        // cause dst_ready to check sb_q[rd], which can be spuriously set by a
-        // preceding integer-writeback XIF instruction that happens to share the same
-        // register number (e.g. feq.d a5 sets sb_q[15] while fld fa5 also has
-        // rd=15).  Only gate on the integer scoreboard when the result will actually
-        // be written back to Snitch's GPR.
-        uses_rd = x_issue_resp_i.writeback;
+        // Previously uses_rd = x_issue_resp_i.writeback but x_issue_valid_o do
+        // not check dependencies, so Snitch will stall PC but will issue
+        // duplicate XIF instructions
+
+        // Derive integer-GPR writeback from the instruction so valid_instr does
+        // not depend on the coprocessor response. Only the classes that write a
+        // GPR need a destination WAW check; unknown opcodes default conservatively.
+        unique case (inst_rsp_i.data[6:0])
+          FLD[6:0], FSD[6:0], FMADD_S[6:0], FMSUB_S[6:0],
+          FNMSUB_S[6:0], FNMADD_S[6:0]:
+            uses_rd = 1'b0;
+          FLE_D[6:0]: begin
+            // Include all supported precisions without duplicating funct5-based
+            // encoding knowledge here.
+            uses_rd = inst_rsp_i.data inside {
+              FLE_D, FLT_D, FEQ_D, FCLASS_D, FCVT_W_D, FCVT_WU_D,
+              FLE_S, FLT_S, FEQ_S, FCLASS_S, FCVT_W_S, FCVT_WU_S, FMV_X_W,
+              FLE_H, FLT_H, FEQ_H, FCLASS_H, FCVT_W_H, FCVT_WU_H, FMV_X_H,
+              FLE_B, FLT_B, FEQ_B, FCLASS_B, FCVT_W_B, FCVT_WU_B, FMV_X_B,
+              FLE_Q, FLT_Q, FEQ_Q, FCLASS_Q, FCVT_W_Q, FCVT_WU_Q
+            };
+          end
+          VSETVL[6:0]: begin
+            // Only configuration and scalar-readback instructions return a GPR.
+            uses_rd = inst_rsp_i.data inside {
+              VSETVL, VSETVLI, VSETIVLI, VMV_X_S, VCPOP_M, VFIRST_M
+            };
+          end
+          default:
+            uses_rd = 1'b1;
+        endcase
 
         opa_select = RegRs1;
         opb_select = RegRs2;
@@ -3084,11 +3106,10 @@ module snitch
         // We do not speculate so the commit_kill signal can be set statically to zero
         x_commit_o.commit_kill = 1'b0;
 
-        // Since we cannot know whether a source register will be used or not by the processor,
-        // here we do not use valid_instr as in the other instructions
-        x_issue_valid_o        = inst_rsp_i.q_ready
-                                & inst_req_o.q_valid
-                                & ((itlb_valid & itlb_ready) | ~trans_active);
+        // Issue only when source and destination hazards are clear. The atomic
+        // issue/register handshake advances the PC, preventing repeated handshakes
+        // while a WAW-stalled instruction waits for its destination.
+        x_issue_valid_o        = valid_instr & ~interrupt;
 
         // Same as x_issue_valid since registers are provided instantly
         x_register_valid_o     = x_issue_valid_o;
