@@ -20,7 +20,7 @@
         dma_data_width: 512,
         dma_axi_req_fifo_depth: 24,
         dma_req_fifo_depth: 8,
-        dma_enable_compute: true,
+        dma_enable_compute: false,
         dma_compute_transpose_full_duplex: false,
         narrow_trans: 4,
         wide_trans: 32,
@@ -119,8 +119,6 @@
             spatz_fpu: true,
             mempool: false,
             buf_fpu: 1,
-            rvf: true,
-            rvd: true,
             isa: "rv32imafd",
             divsqrt_is_shared: 1
         }
@@ -131,7 +129,7 @@
         xssr: false,
         xfrep: false,
         xcopift: false,
-        zfh: true,
+        zfh: false,
         xf16alt: false,
         xf8: false,
         xf8alt: false,

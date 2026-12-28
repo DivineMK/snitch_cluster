@@ -109,6 +109,7 @@
         num_fp_outstanding_mem: 4,
         num_dtlb_entries: 1,
         num_itlb_entries: 1,
+        spatz_axi_enable: true,
         spatz: {
             num_outstanding_loads: 4,
             n_ipu: 1,
@@ -126,12 +127,12 @@
         }
     },
     dma_core_template: {
-        isa: "rv32imafdv",
+        isa: "rv32imav",
         xdma: false,
         xssr: false,
         xfrep: false,
         xcopift: false,
-        zfh: true,
+        zfh: false,
         xf16alt: false,
         xf8: false,
         xf8alt: false,
@@ -152,13 +153,8 @@
             vlen: 1024,
             spatz_nports: 16,
             double_bw: false,
-            spatz_fpu: true,
+            spatz_fpu: false,
             mempool: false,
-            buf_fpu: 1,
-            rvf: true,
-            rvd: true,
-            isa: "rv32imafd",
-            divsqrt_is_shared: 1
         }
     }
 }
