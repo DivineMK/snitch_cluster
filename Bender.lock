@@ -142,7 +142,7 @@ packages:
     dependencies:
     - tech_cells_generic
   spatz_vpu:
-    revision: db70daa9802abea58fabc51fa7fdf9d8913abaa0
+    revision: a2284262dbadf9b0cadac82e2a8f8de8fce374b1
     version: null
     source:
       Git: https://github.com/DivineMK/spatz_vpu.git
