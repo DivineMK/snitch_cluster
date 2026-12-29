@@ -32,17 +32,24 @@ package snitch_cc_pkg;
     return (spatz_double_bw || spatz_dual_vlsu) ? spatz_num_fu * 2 : spatz_num_fu;
   endfunction
 
+  // Dual-VLSU shares one per-VLSU TCDM port group via tcdm_mux inside snitch_cc
+  function automatic int unsigned num_spatz_tcdm_ports(
+    int unsigned spatz_num_fu,
+    bit spatz_double_bw
+  );
+    return spatz_double_bw ? spatz_num_fu * 2 : spatz_num_fu;
+  endfunction
+
   function automatic int unsigned get_tcdm_ports(
     snitch_pkg::isa_cfg_t isa,
     int unsigned num_ssrs,
     int unsigned spatz_num_fu,
-    bit spatz_double_bw,
-    bit spatz_dual_vlsu = 1'b0
+    bit spatz_double_bw
   );
     int unsigned ssr_ports, spatz_ports;
     ssr_ports = num_ssrs;
     spatz_ports = isa.RVV ?
-        num_spatz_mem_ports(spatz_num_fu, spatz_double_bw, spatz_dual_vlsu) : 0;
+        num_spatz_tcdm_ports(spatz_num_fu, spatz_double_bw) : 0;
     // SSR 0 shares port with LSU, take the maximum between one port
     // and the number of SSR ports.
     return cc_pkg::max(ssr_ports, 1) + spatz_ports;

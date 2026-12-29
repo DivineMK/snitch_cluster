@@ -348,7 +348,7 @@ module snitch_cluster
     automatic int n = 0;
     for (int i = 0; i < core_idx; i++) begin
       n += snitch_cc_pkg::get_tcdm_ports(
-        IsaCfg[i], NumSsrs[i], spatz_pkg::N_FU, SpatzDoubleBw[i], SpatzDualVlsu[i]
+        IsaCfg[i], NumSsrs[i], spatz_pkg::N_FU, SpatzDoubleBw[i]
       );
     end
     return n;
@@ -1146,7 +1146,7 @@ module snitch_cluster
 
   for (genvar i = 0; i < NrCores; i++) begin : gen_core
     localparam int unsigned TcdmPorts = snitch_cc_pkg::get_tcdm_ports(
-      IsaCfg[i], NumSsrs[i], spatz_pkg::N_FU, SpatzDoubleBw[i], SpatzDualVlsu[i]
+      IsaCfg[i], NumSsrs[i], spatz_pkg::N_FU, SpatzDoubleBw[i]
     );
     localparam int unsigned TcdmPortsOffs = get_tcdm_port_offs(i);
 

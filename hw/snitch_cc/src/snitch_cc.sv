@@ -133,8 +133,7 @@ module snitch_cc
     IsaCfg,
     NumSsrs,
     spatz_pkg::N_FU,
-    SpatzDoubleBw,
-    SpatzDualVlsu
+    SpatzDoubleBw
   ),
   localparam type addr_t = logic [AddrWidth-1:0],
   localparam type lsu_req_t = `LSU_REQ_STRUCT(DataWidth, AddrWidth, snitch_pkg::UserWidth),
@@ -199,6 +198,10 @@ module snitch_cc
     spatz_pkg::N_FU,
     SpatzDoubleBw,
     SpatzDualVlsu
+  );
+  localparam int unsigned NumSpatzTcdmPorts = snitch_cc_pkg::num_spatz_tcdm_ports(
+    spatz_pkg::N_FU,
+    SpatzDoubleBw
   );
   localparam int unsigned SpatzPortsPerVlsu = NumSpatzMemPorts / SpatzNumVlsu;
   typedef logic [DataWidth-1:0] data_t;
@@ -334,8 +337,8 @@ module snitch_cc
   // logic           [NumSpatzMemPorts-1:0] spatz_tcdm_req_ready;
   // tcdm_rsp_chan_t [NumSpatzMemPorts-1:0] spatz_tcdm_rsp_chan;
   // logic           [NumSpatzMemPorts-1:0] spatz_tcdm_rsp_valid;
-  tcdm_req_t      [NumSpatzMemPorts-1:0] spatz_tcdm_req;
-  tcdm_rsp_t      [NumSpatzMemPorts-1:0] spatz_tcdm_rsp;
+  tcdm_req_t      [NumSpatzTcdmPorts-1:0] spatz_tcdm_req;
+  tcdm_rsp_t      [NumSpatzTcdmPorts-1:0] spatz_tcdm_rsp;
 
   // Extend AddrWidth to match physical addr width for AXI path
   `TCDM_TYPEDEF_REQRSP_CHAN_ALL(spatz_full, DataWidth, AddrWidth, TcdmUserWidth)
@@ -811,6 +814,8 @@ module snitch_cc
     logic spatz_axi_order_valid;
     logic [SpatzVlsuIdWidth-1:0] spatz_axi_order_id;
     logic spatz_axi_order_ready;
+    tcdm_req_t [NumSpatzMemPorts-1:0] spatz_vlsu_tcdm_req;
+    tcdm_rsp_t [NumSpatzMemPorts-1:0] spatz_vlsu_tcdm_rsp;
 
     spatz #(
       .NrMemPorts         (NumSpatzMemPorts),
@@ -919,8 +924,8 @@ module snitch_cc
         .spatz_rsp_chan_o      (spatz_full_rsp_chan),
         .spatz_rsp_valid_o     (spatz_full_rsp_valid),
         .spatz_rsp_ready_i     (spatz_full_rsp_ready),
-        .tcdm_req_o            (spatz_tcdm_req),
-        .tcdm_rsp_i            (spatz_tcdm_rsp),
+        .tcdm_req_o            (spatz_vlsu_tcdm_req),
+        .tcdm_rsp_i            (spatz_vlsu_tcdm_rsp),
         .axi_req_o             (spatz_axi_req_o),
         .axi_rsp_i             (spatz_axi_rsp_i),
         .vlsu_port_busy_o      (spatz_vlsu_port_busy)
@@ -928,20 +933,43 @@ module snitch_cc
     end else begin : gen_spatz_tcdm_only
       // TCDM-only mapping: keep the lane fields, truncate the address.
       for (genvar p = 0; p < NumSpatzMemPorts; p++) begin : gen_port
-        assign spatz_tcdm_req[p].q.addr  = spatz_full_req_chan[p].addr[TcdmAddrWidth-1:0];
-        assign spatz_tcdm_req[p].q.write = spatz_full_req_chan[p].write;
-        assign spatz_tcdm_req[p].q.amo   = spatz_full_req_chan[p].amo;
-        assign spatz_tcdm_req[p].q.data  = spatz_full_req_chan[p].data;
-        assign spatz_tcdm_req[p].q.strb  = spatz_full_req_chan[p].strb;
-        assign spatz_tcdm_req[p].q.user  = spatz_full_req_chan[p].user;
-        assign spatz_tcdm_req[p].q_valid = spatz_full_req_valid[p];
-        assign spatz_full_req_ready[p]   = spatz_tcdm_rsp[p].q_ready;
-        assign spatz_full_rsp_chan[p].data = spatz_tcdm_rsp[p].p.data;
-        assign spatz_full_rsp_valid[p]     = spatz_tcdm_rsp[p].p_valid;
+        assign spatz_vlsu_tcdm_req[p].q.addr  = spatz_full_req_chan[p].addr[TcdmAddrWidth-1:0];
+        assign spatz_vlsu_tcdm_req[p].q.write = spatz_full_req_chan[p].write;
+        assign spatz_vlsu_tcdm_req[p].q.amo   = spatz_full_req_chan[p].amo;
+        assign spatz_vlsu_tcdm_req[p].q.data  = spatz_full_req_chan[p].data;
+        assign spatz_vlsu_tcdm_req[p].q.strb  = spatz_full_req_chan[p].strb;
+        assign spatz_vlsu_tcdm_req[p].q.user  = spatz_full_req_chan[p].user;
+        assign spatz_vlsu_tcdm_req[p].q_valid = spatz_full_req_valid[p];
+        assign spatz_full_req_ready[p]        = spatz_vlsu_tcdm_rsp[p].q_ready;
+        assign spatz_full_rsp_chan[p].data    = spatz_vlsu_tcdm_rsp[p].p.data;
+        assign spatz_full_rsp_valid[p]        = spatz_vlsu_tcdm_rsp[p].p_valid;
       end
       assign spatz_vlsu_port_busy = 1'b0;
       assign spatz_axi_order_ready = 1'b1;
       assign spatz_axi_req_o = '0;
+    end
+    if (SpatzDualVlsu) begin : gen_spatz_tcdm_mux
+      // Share 1 TCDM port group across both VLSUs
+      // At most TcdmRespLatency accepted requests are in flight at once
+      for (genvar p = 0; p < SpatzPortsPerVlsu; p++) begin : gen_lane
+        tcdm_mux #(
+          .NrPorts  (SpatzNumVlsu),
+          .RspDepth (TcdmRespLatency + 1),
+          .AddrWidth(TcdmAddrWidth),
+          .DataWidth(DataWidth),
+          .UserWidth(TcdmUserWidth)
+        ) i_spatz_tcdm_mux (
+          .clk_i,
+          .rst_ni,
+          .slv_req_i({spatz_vlsu_tcdm_req[SpatzPortsPerVlsu+p], spatz_vlsu_tcdm_req[p]}),
+          .slv_rsp_o({spatz_vlsu_tcdm_rsp[SpatzPortsPerVlsu+p], spatz_vlsu_tcdm_rsp[p]}),
+          .mst_req_o(spatz_tcdm_req[p]),
+          .mst_rsp_i(spatz_tcdm_rsp[p])
+        );
+      end
+    end else begin : gen_spatz_tcdm_direct
+      assign spatz_tcdm_req      = spatz_vlsu_tcdm_req;
+      assign spatz_vlsu_tcdm_rsp = spatz_tcdm_rsp;
     end
     assign spatz_busy = spatz_vlsu_insn_busy || spatz_vlsu_port_busy;
   end else begin : gen_no_spatz
@@ -1183,7 +1211,7 @@ module snitch_cc
       end
     end
     if (IsaCfg.RVV) begin
-      for (int j = 0; j < NumSpatzMemPorts; j++) begin
+      for (int j = 0; j < NumSpatzTcdmPorts; j++) begin
         tcdm_req_o[i] = spatz_tcdm_req[j];
         spatz_tcdm_rsp[j] = tcdm_rsp_i[i];
         i++;
