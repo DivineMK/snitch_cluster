@@ -406,12 +406,15 @@
 .bender/git/checkouts/spatz_vpu-6ede30f7a60eb49b/hw/src/spatz_ipu.sv
 .bender/git/checkouts/spatz_vpu-6ede30f7a60eb49b/hw/src/spatz_vfu.sv
 .bender/git/checkouts/spatz_vpu-6ede30f7a60eb49b/hw/src/spatz_vlsu.sv
+.bender/git/checkouts/spatz_vpu-6ede30f7a60eb49b/hw/src/spatz_dual_vlsu.sv
 .bender/git/checkouts/spatz_vpu-6ede30f7a60eb49b/hw/src/spatz_doublebw_vlsu.sv
 .bender/git/checkouts/spatz_vpu-6ede30f7a60eb49b/hw/src/spatz_vrf.sv
 .bender/git/checkouts/spatz_vpu-6ede30f7a60eb49b/hw/src/spatz_vsldu.sv
 .bender/git/checkouts/spatz_vpu-6ede30f7a60eb49b/hw/src/spatz_controller.sv
 .bender/git/checkouts/spatz_vpu-6ede30f7a60eb49b/hw/src/spatz.sv
 .bender/git/checkouts/spatz_vpu-6ede30f7a60eb49b/hw/src/spatz_beat_realign.sv
+.bender/git/checkouts/spatz_vpu-6ede30f7a60eb49b/hw/src/spatz_mem_demux.sv
+.bender/git/checkouts/spatz_vpu-6ede30f7a60eb49b/hw/src/spatz_axi_if.sv
 .bender/git/checkouts/spatz_vpu-6ede30f7a60eb49b/hw/src/spatz_mem_if.sv
 hw/snitch/src/snitch_pma_pkg.sv
 hw/snitch/src/snitch_riscv_instr.sv
